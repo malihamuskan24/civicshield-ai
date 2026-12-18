@@ -7,7 +7,7 @@ from app.core.config import get_settings
 settings = get_settings()
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    settings.database_url,
     pool_pre_ping=True,
     future=True,
 )
@@ -34,10 +34,17 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Enable pgvector extension (if available) and create tables."""
-    # Import models so metadata registers every table before create_all
-    import app.models  # noqa: F401
-
+    """Initialize database prerequisites without creating application tables."""
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-    Base.metadata.create_all(bind=engine)
+        conn.execute(text("SELECT 1"))
+
+
+def check_database_connection() -> bool:
+    """Return whether a lightweight PostgreSQL connection/statement succeeds."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False

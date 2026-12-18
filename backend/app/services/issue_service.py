@@ -4,7 +4,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.models import Issue, IssueStatusHistory
+from app.models import Issue, IssueAttachment, IssueStatusHistory
 from app.schemas.issue import IssueDetailResponse, IssueSummary
 
 PUBLIC_VISIBLE_STATUSES = ("open", "in_progress", "resolved")
@@ -84,6 +84,8 @@ def create_public_issue(
     address_text: str | None = None,
     reporter_name: str | None = None,
     reporter_contact: str | None = None,
+    attachment_content_type: str | None = None,
+    attachment_original_name: str | None = None,
 ) -> Issue:
     """Persist a new citizen-submitted issue and record its initial status history."""
     tracking_code = generate_unique_tracking_code(db)
@@ -112,6 +114,15 @@ def create_public_issue(
         note="Issue submitted by citizen.",
     )
     db.add(initial_history)
+    if image_url:
+        db.add(
+            IssueAttachment(
+                issue_id=issue.id,
+                storage_url=image_url,
+                content_type=attachment_content_type,
+                original_name=attachment_original_name,
+            )
+        )
     db.commit()
     db.refresh(issue)
     return issue

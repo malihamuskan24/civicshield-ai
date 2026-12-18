@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app.core.database import SessionLocal, init_db
+from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models import AdminUser, Department
 
@@ -35,7 +35,7 @@ DEFAULT_DEPARTMENTS = [
 
 def seed_database() -> None:
     """Create tables if needed and seed default departments and a demo admin user."""
-    init_db()
+    print("Run Alembic migrations before seeding: python -m alembic -c alembic.ini upgrade head")
 
     with SessionLocal() as db:
         for dept_data in DEFAULT_DEPARTMENTS:

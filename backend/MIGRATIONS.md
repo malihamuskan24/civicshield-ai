@@ -10,8 +10,9 @@ Run commands from `backend/`:
 .\.venv\Scripts\python.exe -m alembic -c alembic.ini downgrade base
 ```
 
-Alembic reads `DATABASE_URL` from the application environment/settings. Set
-`DATABASE_URL` explicitly when targeting another PostgreSQL database.
+Alembic reads the centralized DB_* PostgreSQL settings from the application
+environment/settings. Existing deployments may instead set legacy
+`DATABASE_URL`; when both are present, `DATABASE_URL` takes precedence.
 
 ## Existing databases
 
@@ -31,6 +32,6 @@ does not recreate application tables.
 ## Disposable databases
 
 Create a separate PostgreSQL database for upgrade/downgrade tests, set
-`DATABASE_URL` to that database, and run upgrade and downgrade there. A
+DB_* settings (or legacy `DATABASE_URL`) to that database, and run upgrade and downgrade there. A
 downgrade to `base` drops the application tables and is therefore not safe for
 the project database.

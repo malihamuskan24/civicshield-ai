@@ -17,7 +17,7 @@ from app.core.security import (
     verify_password,
 )
 from app.main import app
-from app.models import AdminUser, Department, DuplicateCandidate, Issue
+from app.models import AdminUser, CitizenUser, Department, DuplicateCandidate, Issue
 from app.services import duplicate_service
 
 TEST_JWT_SECRET = "civicshield-test-secret-key-at-least-32-bytes"
@@ -177,6 +177,48 @@ class TestAdminLoginEndpoint(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 401)
         app.dependency_overrides.clear()
+
+
+class TestCitizenAuthEndpoints(unittest.TestCase):
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_citizen_register_and_login(self):
+        citizen = CitizenUser(
+            id=uuid.uuid4(),
+            email="citizen@example.test",
+            full_name="Citizen User",
+            password_hash=hash_password("citizen-password"),
+        )
+
+        def override_existing_none():
+            yield FakeSession(scalar_result=None)
+
+        app.dependency_overrides[get_db] = override_existing_none
+        client = TestClient(app)
+        register = client.post(
+            "/api/v1/citizens/register",
+            json={
+                "email": "citizen@example.test",
+                "full_name": "Citizen User",
+                "password": "citizen-password",
+            },
+        )
+        self.assertEqual(register.status_code, 201)
+
+        def override_citizen():
+            yield FakeSession(scalar_result=citizen)
+
+        app.dependency_overrides[get_db] = override_citizen
+        login = client.post(
+            "/api/v1/citizens/login",
+            json={
+                "email": "citizen@example.test",
+                "password": "citizen-password",
+            },
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertIn("access_token", login.json())
 
 
 class TestAdminAuthorization(unittest.TestCase):

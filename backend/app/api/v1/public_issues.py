@@ -51,6 +51,8 @@ async def submit_issue(
         address_text=address_text,
         reporter_name=reporter_name,
         reporter_contact=reporter_contact,
+        attachment_content_type=photo.content_type,
+        attachment_original_name=photo.filename,
     )
     background_tasks.add_task(run_issue_ai_pipeline, issue.id)
     background_tasks.add_task(run_duplicate_detection, issue.id)

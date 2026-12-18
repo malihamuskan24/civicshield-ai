@@ -75,6 +75,8 @@ async def run_issue_ai_pipeline(
         category = issue.category
         address_text = issue.address_text
         image_url = issue.image_url
+        latitude = getattr(issue, "latitude", None)
+        longitude = getattr(issue, "longitude", None)
 
     image_path = _resolve_local_image_path(image_url)
 
@@ -84,6 +86,8 @@ async def run_issue_ai_pipeline(
             title=title,
             description=description,
             citizen_category=category,
+            latitude=latitude,
+            longitude=longitude,
         )
 
     severity_rec = score_issue_severity(
@@ -118,7 +122,11 @@ async def run_issue_ai_pipeline(
             )
 
         issue.severity = severity_rec.level
-        issue.ai_status = "completed" if vision.status == "completed" else "failed"
+        issue.ai_status = (
+            "completed"
+            if vision.status == "completed" and embedding_res.status == "completed"
+            else "failed"
+        )
 
         if embedding_res.status == "completed" and embedding_res.vector is not None:
             issue.embedding = embedding_res.vector
@@ -136,6 +144,8 @@ async def run_issue_ai_pipeline(
             "embedding_status": embedding_res.status,
             "embedding_error": embedding_res.error,
             "severity_recommendation": severity_rec.to_dict(),
+            "usage": vision.usage,
+            "estimated_cost_usd": vision.estimated_cost_usd,
         }
 
         _upsert_ai_analysis(

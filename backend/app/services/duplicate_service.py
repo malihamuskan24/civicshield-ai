@@ -51,18 +51,18 @@ def find_potential_duplicates(
     if similarity_threshold is None:
         similarity_threshold = settings.DUPLICATE_SIMILARITY_THRESHOLD
 
-        if issue.embedding is None:
-            return []
+    if issue.embedding is None:
+        return []
 
-        with SessionLocal() as db:
-            candidates = list(
-                db.scalars(
-                    select(Issue).where(
-                        Issue.id != issue.id,
-                        Issue.embedding.is_not(None),
-                    )
+    with SessionLocal() as db:
+        candidates = list(
+            db.scalars(
+                select(Issue).where(
+                    Issue.id != issue.id,
+                    Issue.embedding.is_not(None),
                 )
             )
+        )
 
     results: list[dict[str, Any]] = []
     for other in candidates:

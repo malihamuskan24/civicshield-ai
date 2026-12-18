@@ -1,0 +1,21 @@
+# CivicShield AI Completion Checklist
+
+- [x] Repository structure and runtime baseline inspected
+- [x] FastAPI public/admin route structure inspected
+- [x] SQLAlchemy models and Alembic baseline inspected
+- [x] JWT/database-backed admin authorization preserved
+- [x] Security headers and login throttling implemented
+- [x] Responsive public mobile navigation implemented
+- [x] Ollama installed and local API reachable
+- [x] Project-configured `qwen3-vl` tag pulled and live text/image inference verified
+- [x] Live AI pipeline and PostgreSQL persistence verified with disposable records
+- [x] Real embedding duplicate candidates verified with disposable records
+- [ ] Browser citizen/admin workflow verified
+- [ ] Cloud OpenAI/Gemini live credentials and consent verified
+- [ ] Provider cost tracking verified against provider billing usage
+- [ ] Production deployment and HTTPS verified
+- [ ] Production secret management verified
+- [ ] Formal privacy/consent policy verified
+- [x] Frontend lint tooling configured
+- [ ] Migration and persistence automated test modules committed
+- [ ] Full responsive browser layout test completed

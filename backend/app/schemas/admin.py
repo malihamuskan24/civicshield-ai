@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -33,7 +33,7 @@ class AdminUserOut(BaseModel):
 class IssueAdminUpdate(BaseModel):
     """Fields an administrator can update on an issue."""
 
-    status: str | None = None
+    status: Literal["open", "in_progress", "resolved", "rejected", "duplicate"] | None = None
     department_id: int | None = None
     note: str | None = None
 
@@ -73,7 +73,10 @@ class DuplicateCandidateOut(BaseModel):
     id: int
     issue_id: uuid.UUID
     candidate_issue_id: uuid.UUID
+    issue_tracking_code: str
+    issue_title: str
     candidate_tracking_code: str
+    candidate_title: str
     similarity_score: float
     distance_meters: float
     review_status: str

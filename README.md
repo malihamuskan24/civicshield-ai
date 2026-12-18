@@ -1,45 +1,134 @@
 # CivicShield AI
 
-AI-powered civic issue reporting and public transparency platform built for a 3-member hackathon team.
+Civic issue reporting and public transparency platform using React, FastAPI,
+PostgreSQL/pgvector, Ollama, and multilingual embeddings.
 
 ## Stack
-- **Frontend**: React (Vite) + Tailwind CSS + Leaflet (OpenStreetMap)
-- **Backend**: Python + FastAPI + SQLAlchemy
-- **Database**: PostgreSQL + `pgvector`
-- **AI**: Qwen3-VL via Ollama + Multilingual E5 (`intfloat/multilingual-e5-small`)
 
-## Quick Start (Milestone 1 Foundation)
+- Frontend: React, Vite, Tailwind CSS, Leaflet
+- Backend: Python, FastAPI, SQLAlchemy
+- Database: PostgreSQL 16 + pgvector
+- Vision AI: Ollama-configured Qwen3-VL
+- Embeddings: `intfloat/multilingual-e5-small`
 
-### 1. Start PostgreSQL (`pgvector`)
-```bash
-cp .env.example .env
+## Local setup
+
+### 1. PostgreSQL
+
+From the repository root:
+
+```powershell
+Copy-Item .env.example .env
 docker compose up -d
 ```
 
-### 2. Backend Setup
-```bash
+The included Compose file exposes PostgreSQL on port `5433`.
+
+### 2. Backend
+
+```powershell
 cd backend
-cp .env.example .env
+Copy-Item .env.example .env
 python -m venv .venv
-# Windows PowerShell: .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 python -m app.db.seed
-uvicorn app.main:app --reload --port 8000
-```
-Health check: http://localhost:8000/api/v1/health  
-API Docs: http://localhost:8000/docs
-
-### 3. AI Smoke Tests (Member B)
-```bash
-# Ensure Ollama is running with qwen3-vl pulled: ollama pull qwen3-vl
-python backend/scripts/test_ollama.py path/to/sample.jpg
-python backend/scripts/test_e5.py
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
-### 4. Frontend Setup
-```bash
+Create a strong local JWT secret in `backend/.env`. Do not use production or
+demo credentials for a public deployment.
+
+Health: `http://localhost:8000/api/v1/health`
+
+API documentation: `http://localhost:8000/docs`
+
+### 3. Database migrations
+
+Run from `backend/`:
+
+```powershell
+python -m alembic -c alembic.ini upgrade head
+python -m alembic -c alembic.ini current
+```
+
+For an existing verified database, stamp the baseline rather than recreating
+tables:
+
+```powershell
+python -m alembic -c alembic.ini stamp 20261218_2200
+```
+
+See [MIGRATIONS.md](backend/MIGRATIONS.md). Do not downgrade an existing
+database unless the data-loss implications are explicitly accepted.
+
+### 4. Ollama and vision AI
+
+Install Ollama for Windows:
+
+```powershell
+irm https://ollama.com/install.ps1 | iex
+ollama --version
+ollama serve
+```
+
+The project currently defaults to `qwen3-vl`. Download it only after verifying
+the exact model tag available for the installed Ollama version:
+
+```powershell
+ollama pull qwen3-vl
+ollama list
+```
+
+On constrained AMD integrated-GPU hardware, local GPU acceleration is not
+guaranteed and smaller/local CPU fallback may be slow. Cloud models require
+Ollama account/credits and must be configured explicitly; the application is
+configured for the local Ollama API by default.
+
+### 5. Frontend
+
+```powershell
 cd frontend
 npm install
 npm run dev
+npm test
+npm run build
 ```
-Open http://localhost:5173
+
+Open `http://localhost:5173`.
+
+## Tests
+
+Backend:
+
+```powershell
+cd backend
+python -m pytest -q
+```
+
+Frontend:
+
+```powershell
+cd frontend
+npm test
+npm run build
+```
+
+## Environment
+
+Copy [backend/.env.example](backend/.env.example) to `backend/.env` and
+configure database, JWT, CORS, upload, Ollama, and duplicate settings. Never
+commit real secrets.
+
+Production must set `ENVIRONMENT=production` and a strong unique
+`JWT_SECRET_KEY`. Development defaults must not be used on public deployments.
+
+## Deployment considerations
+
+- Terminate HTTPS at a trusted reverse proxy/load balancer.
+- Restrict CORS origins to deployed frontend origins.
+- Run migrations explicitly; do not rely on seed/startup as a migration system.
+- Use managed secret storage.
+- Persist uploads outside ephemeral containers or use object storage.
+- Restrict/monitor public report and login endpoints.
+- Review privacy, retention, and reporter-contact handling.

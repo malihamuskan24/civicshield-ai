@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,7 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "CivicShield AI"
     API_V1_PREFIX: str = "/api/v1"
+    ENVIRONMENT: str = "development"
 
     DATABASE_URL: str = "postgresql+psycopg://civicshield:civicshield_dev@localhost:5433/civicshield"
 
@@ -15,7 +17,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 720
 
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGINS: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:5174,http://127.0.0.1:5174"
+    )
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_MB: int = 10
 
@@ -23,6 +28,16 @@ class Settings(BaseSettings):
     OLLAMA_VL_MODEL: str = "qwen3-vl"
     OLLAMA_TIMEOUT_SECONDS: float = 90.0
     OLLAMA_IMAGE_MAX_DIM: int = 768
+    AI_PROVIDER: str = "ollama"
+    AI_FALLBACK_ENABLED: bool = True
+    AI_CLOUD_CONSENT_ENABLED: bool = False
+    AI_REQUEST_RETRIES: int = 1
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = ""
+    OPENAI_BASE_URL: str = "https://api.openai.com/v1"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = ""
+    GEMINI_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta"
     E5_MODEL_NAME: str = "intfloat/multilingual-e5-small"
 
     DUPLICATE_RADIUS_METERS: float = 300.0
@@ -41,6 +56,17 @@ class Settings(BaseSettings):
     @property
     def upload_path(self) -> Path:
         return Path(self.UPLOAD_DIR)
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.ENVIRONMENT.lower() == "production":
+            if (
+                self.JWT_SECRET_KEY in {"change-this-hackathon-secret-key", "replace-with-a-random-secret-at-least-32-characters"}
+                or "replace-with" in self.JWT_SECRET_KEY.lower()
+                or len(self.JWT_SECRET_KEY) < 32
+            ):
+                raise ValueError("A strong JWT_SECRET_KEY of at least 32 characters is required in production.")
+        return self
 
 
 @lru_cache

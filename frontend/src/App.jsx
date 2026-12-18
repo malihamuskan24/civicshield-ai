@@ -1,39 +1,46 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "./components/common/Navbar.jsx";
+import AdminLayout from "./components/admin/AdminLayout.jsx";
+import ProtectedRoute from "./components/admin/ProtectedRoute.jsx";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage.jsx";
+import AdminDepartmentsPage from "./pages/admin/AdminDepartmentsPage.jsx";
+import AdminIssuesPage from "./pages/admin/AdminIssuesPage.jsx";
+import AdminLoginPage from "./pages/admin/AdminLoginPage.jsx";
+import AdminDuplicatesPage from "./pages/admin/AdminDuplicatesPage.jsx";
+import AdminProfilePage from "./pages/admin/AdminProfilePage.jsx";
 import HomeMapPage from "./pages/public/HomeMapPage.jsx";
 import ReportIssuePage from "./pages/public/ReportIssuePage.jsx";
 import TrackIssuePage from "./pages/public/TrackIssuePage.jsx";
 
-function PlaceholderPage({ title, description }) {
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-12">
-      <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
-        <h1 className="text-xl font-bold text-slate-900">{title}</h1>
-        <p className="mt-2 text-sm text-slate-600">{description}</p>
-      </div>
-    </div>
-  );
-}
-
 export default function App() {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith("/admin");
+
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar />
+      {!isAdminRoute && <Navbar />}
       <main>
         <Routes>
           <Route path="/" element={<HomeMapPage />} />
           <Route path="/report" element={<ReportIssuePage />} />
           <Route path="/track" element={<TrackIssuePage />} />
           <Route path="/track/:trackingCode" element={<TrackIssuePage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route
-            path="/admin/*"
+            path="/admin"
             element={
-              <PlaceholderPage
-                title="Admin Portal"
-                description="Admin authentication, AI inspection, duplicate review, and status management will be built in upcoming milestones."
-              />
+              <ProtectedRoute>
+                <AdminLayout />
+              </ProtectedRoute>
             }
-          />
+          >
+            <Route index element={<AdminDashboardPage />} />
+            <Route path="issues" element={<AdminIssuesPage />} />
+            <Route path="departments" element={<AdminDepartmentsPage />} />
+            <Route path="duplicates" element={<AdminDuplicatesPage />} />
+            <Route path="profile" element={<AdminProfilePage />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Route>
         </Routes>
       </main>
     </div>

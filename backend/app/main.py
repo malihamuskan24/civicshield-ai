@@ -1,7 +1,6 @@
 from contextlib import asynccontextmanager
 
-import httpx
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
@@ -11,6 +10,7 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.database import get_db, init_db
 from app.models import Department
+from app.services.qwen_vl_service import check_ollama_model_available
 
 settings = get_settings()
 
@@ -32,6 +32,18 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response: Response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
+    if settings.ENVIRONMENT.lower() == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 app.add_middleware(
     CORSMiddleware,
@@ -56,14 +68,8 @@ async def health_check(db: Session = Depends(get_db)):
     except Exception:  # noqa: BLE001
         db_status = "unreachable"
 
-    ollama_status = "unreachable"
-    try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
-            resp = await client.get(f"{settings.OLLAMA_BASE_URL}/api/tags")
-            if resp.status_code == 200:
-                ollama_status = "ok"
-    except Exception:  # noqa: BLE001
-        ollama_status = "unreachable"
+    available, ollama_detail = await check_ollama_model_available()
+    ollama_status = "ok" if available else ollama_detail
 
     return {
         "status": "ok",

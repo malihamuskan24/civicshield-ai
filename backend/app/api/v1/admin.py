@@ -1,9 +1,11 @@
 import uuid
+import time
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.core.database import get_db
 from app.core.security import (
@@ -29,6 +31,23 @@ from app.services.duplicate_service import run_duplicate_detection
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
+_LOGIN_WINDOW_SECONDS = 60
+_LOGIN_ATTEMPTS_LIMIT = 10
+_login_attempts: dict[str, list[float]] = {}
+
+
+def _check_login_rate_limit(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    attempts = [timestamp for timestamp in _login_attempts.get(client_ip, []) if now - timestamp < _LOGIN_WINDOW_SECONDS]
+    if len(attempts) >= _LOGIN_ATTEMPTS_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please try again later.",
+        )
+    attempts.append(now)
+    _login_attempts[client_ip] = attempts
+
 
 # ---------------------------------------------------------------------------
 # Authentication
@@ -42,15 +61,22 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 )
 def admin_login(
     credentials: AdminLogin,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Authenticate an administrator and return a JWT access token."""
+    _check_login_rate_limit(request)
     admin = db.scalar(select(AdminUser).where(AdminUser.email == credentials.email))
     if admin is None or not verify_password(credentials.password, admin.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+    if admin.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator role required.",
         )
     token = create_access_token(subject=admin.email, extra_claims={"role": admin.role})
     return TokenResponse(access_token=token)
@@ -82,6 +108,7 @@ def admin_list_issues(
     db: Session = Depends(get_db),
     status_filter: str | None = Query(None, alias="status"),
     category: str | None = Query(None),
+    search: str | None = Query(None),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
@@ -91,6 +118,15 @@ def admin_list_issues(
         conditions.append(Issue.status == status_filter.strip().lower())
     if category:
         conditions.append(Issue.category == category.strip())
+    if search and search.strip():
+        search_pattern = f"%{search.strip()}%"
+        conditions.append(
+            or_(
+                Issue.tracking_code.ilike(search_pattern),
+                Issue.title.ilike(search_pattern),
+                Issue.description.ilike(search_pattern),
+            )
+        )
 
     stmt = select(Issue).options(joinedload(Issue.department))
     if conditions:
@@ -152,7 +188,17 @@ def admin_update_issue(
         issue.status = update.status.strip().lower()
         changed = True
 
-    if update.department_id is not None:
+    if (
+        "department_id" in update.model_fields_set
+        and issue.department_id != update.department_id
+    ):
+        if update.department_id is not None:
+            department = db.get(Department, update.department_id)
+            if department is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Department not found.",
+                )
         issue.department_id = update.department_id
         changed = True
 
@@ -170,8 +216,15 @@ def admin_update_issue(
         )
         db.add(history)
 
-    db.commit()
-    db.refresh(issue)
+    try:
+        db.commit()
+        db.refresh(issue)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Issue update conflicts with existing database constraints.",
+        ) from exc
 
     return {
         "id": issue.id,
@@ -316,26 +369,32 @@ def admin_list_duplicates(
     if review_status:
         conditions.append(DuplicateCandidate.review_status == review_status)
 
-    stmt = select(DuplicateCandidate).order_by(
+    source_issue = aliased(Issue)
+    candidate_issue = aliased(Issue)
+    stmt = (
+        select(DuplicateCandidate, source_issue, candidate_issue)
+        .join(source_issue, source_issue.id == DuplicateCandidate.issue_id)
+        .join(candidate_issue, candidate_issue.id == DuplicateCandidate.candidate_issue_id)
+        .order_by(
         DuplicateCandidate.created_at.desc()
+        )
     )
     if conditions:
         stmt = stmt.where(*conditions)
     stmt = stmt.limit(limit).offset(offset)
 
-    rows = list(db.scalars(stmt))
-    # Load candidate tracking codes
+    rows = db.execute(stmt).all()
     result = []
-    for row in rows:
-        candidate_code = db.scalar(
-            select(Issue.tracking_code).where(Issue.id == row.candidate_issue_id)
-        )
+    for row, source, candidate in rows:
         result.append(
             DuplicateCandidateOut(
                 id=row.id,
                 issue_id=row.issue_id,
                 candidate_issue_id=row.candidate_issue_id,
-                candidate_tracking_code=candidate_code or "",
+                issue_tracking_code=source.tracking_code,
+                issue_title=source.title,
+                candidate_tracking_code=candidate.tracking_code,
+                candidate_title=candidate.title,
                 similarity_score=row.similarity_score,
                 distance_meters=row.distance_meters,
                 review_status=row.review_status,

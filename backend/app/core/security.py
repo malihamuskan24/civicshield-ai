@@ -14,7 +14,7 @@ from app.models import AdminUser
 
 settings = get_settings()
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/admin/auth/login")
 
 
 def hash_password(password: str) -> str:
@@ -54,7 +54,7 @@ async def get_current_admin_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> AdminUser:
-    """Decode the JWT and return the authenticated AdminUser, or raise 401."""
+    """Decode the JWT and return an authorized administrator, or raise 401/403."""
     try:
         payload = decode_access_token(token)
         email: str | None = payload.get("sub")
@@ -77,5 +77,10 @@ async def get_current_admin_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin user not found.",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+    if admin.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator role required.",
         )
     return admin
